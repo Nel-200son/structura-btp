@@ -1,13 +1,21 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
 
-// Vos images personnalisées
-import img1 from '../assets/bt1.png';
-import img2 from '../assets/bt2.png';
-import img3 from '../assets/bt3.png';
-import img4 from '../assets/bt4.png';
-import img5 from '../assets/bt5.png';
-import img6 from '../assets/bt6.png';
+// Images optimisées WebP (~91% plus légères)
+import img1 from '../assets/bt1.webp';
+import img2 from '../assets/bt2.webp';
+import img3 from '../assets/bt3.webp';
+import img4 from '../assets/bt4.webp';
+import img5 from '../assets/bt5.webp';
+import img6 from '../assets/bt6.webp';
+
+// Tiny blur placeholders
+import thumb1 from '../assets/bt1-thumb.webp';
+import thumb2 from '../assets/bt2-thumb.webp';
+import thumb3 from '../assets/bt3-thumb.webp';
+import thumb4 from '../assets/bt4-thumb.webp';
+import thumb5 from '../assets/bt5-thumb.webp';
+import thumb6 from '../assets/bt6-thumb.webp';
 
 // --- Composant Poussière / Étincelles ---
 const DustParticles = () => {
@@ -57,36 +65,42 @@ const slides = [
   {
     id: 0,
     url: img1,
+    thumb: thumb1,
     credit: 'Gros Œuvre & Structure',
     accent: 'from-amber-900/60 via-black/30 to-black/70',
   },
   {
     id: 1,
     url: img2,
+    thumb: thumb2,
     credit: 'Élévation de Murs',
     accent: 'from-stone-900/70 via-black/20 to-black/60',
   },
   {
     id: 2,
     url: img3,
+    thumb: thumb3,
     credit: 'Préparation du Chantier',
     accent: 'from-sky-900/50 via-black/20 to-black/65',
   },
   {
     id: 3,
     url: img4,
+    thumb: thumb4,
     credit: 'Infrastructures Complexes',
     accent: 'from-zinc-900/60 via-black/10 to-black/70',
   },
   {
     id: 4,
     url: img5,
+    thumb: thumb5,
     credit: 'Charpente & Toiture',
     accent: 'from-orange-900/50 via-black/20 to-black/65',
   },
   {
     id: 5,
     url: img6,
+    thumb: thumb6,
     credit: 'Finitions & Aménagement',
     accent: 'from-emerald-900/50 via-black/20 to-black/65',
   }
@@ -175,6 +189,26 @@ export default function HeroSlider() {
     return () => clearInterval(id);
   }, [next, paused]);
 
+  // Preload next & previous images
+  useEffect(() => {
+    const nextIdx = (current + 1) % slides.length;
+    const prevIdx = (current - 1 + slides.length) % slides.length;
+    [nextIdx, prevIdx].forEach((idx) => {
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.as = 'image';
+      link.href = slides[idx].url;
+      document.head.appendChild(link);
+      return () => document.head.removeChild(link);
+    });
+  }, [current]);
+
+  // Track loaded state per image
+  const [loadedImages, setLoadedImages] = useState({});
+  const handleImageLoad = useCallback((id) => {
+    setLoadedImages((prev) => ({ ...prev, [id]: true }));
+  }, []);
+
   const slide = slides[current];
 
   return (
@@ -201,10 +235,27 @@ export default function HeroSlider() {
             className="w-full h-full absolute inset-0"
             style={{ x: parallaxX, y: parallaxY }}
           >
+            {/* Blur placeholder (instant load, ~100 bytes) */}
+            <img
+              src={slide.thumb}
+              alt=""
+              aria-hidden="true"
+              className="w-[106%] h-[106%] -ml-[3%] -mt-[3%] max-w-[106%] object-cover object-center select-none absolute inset-0"
+              style={{ filter: 'blur(20px)', transform: 'scale(1.1)' }}
+              draggable={false}
+            />
+            {/* Full resolution image */}
             <img
               src={slide.url}
               alt={slide.credit}
-              className="w-[106%] h-[106%] -ml-[3%] -mt-[3%] max-w-[106%] object-cover object-center select-none"
+              loading="eager"
+              decoding="async"
+              onLoad={() => handleImageLoad(slide.id)}
+              className="w-[106%] h-[106%] -ml-[3%] -mt-[3%] max-w-[106%] object-cover object-center select-none absolute inset-0"
+              style={{
+                opacity: loadedImages[slide.id] ? 1 : 0,
+                transition: 'opacity 0.5s ease-in-out',
+              }}
               draggable={false}
             />
           </motion.div>
